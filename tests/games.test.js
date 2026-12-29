@@ -204,3 +204,21 @@ games.forEach(([file,id,total])=>{
 });
 console.log(games.length+' jeux raccordés au moteur commun');
 }
+
+
+console.log('\\n== jardin-des-lettres : validation du vocabulaire arabe ==');{
+const fs=require('fs'),assert=require('assert');
+const h=fs.readFileSync(path.join(__dirname,'..','games','jardin-des-lettres.html'),'utf8');
+const code=h.split('// LOGIC-START')[1].split('// LOGIC-END')[0];
+const L=new Function(code+';return{ROUNDS,LEVELS,letterFor};')();
+const firstLetter=value=>Array.from(String(value).normalize('NFC').trim())[0];
+L.ROUNDS.forEach((round,index)=>{
+ assert.equal(firstLetter(round.fusha),round.letter,'mot arabe standard '+index+' : '+round.fusha);
+ assert.equal(firstLetter(round.derja),L.letterFor(round,true),'mot tunisien '+index+' : '+round.derja);
+});
+assert.equal(L.letterFor(L.ROUNDS.find(r=>r.emoji==='🚗'),true),'ك','كرهبة commence par ك');
+assert.equal(L.letterFor(L.ROUNDS.find(r=>r.emoji==='🏠'),true),'د','دار commence par د');
+assert.equal(L.letterFor(L.ROUNDS.find(r=>r.emoji==='🐟'),true),'ح','حوتة commence par ح');
+L.LEVELS.forEach(level=>level.indices.forEach(index=>assert.ok(L.ROUNDS[index], 'question '+index+' existe')));
+console.log('ok - les 31 mots commencent par la lettre proposée dans les deux modes');
+}
