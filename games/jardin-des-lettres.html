@@ -188,10 +188,10 @@ function choose(letter,button){if(finishedRound)return;const r=currentRound(),c=
  // Do not delay result text or next-question UI while audio plays.
  speak(c.correct+' '+wordFor(r)+'، '+targetLetter);
  if(roundIndex+1>=LEVELS[level-1].count){$('next').hidden=false;$('next').textContent=c.next;}else{$('next').hidden=false;}
- }else{errors++;errorsThisRound++;button.classList.add('wrong');$('feedback').className='feedback try';$('feedback').textContent=c.wrong;if(errorsThisRound>=2){$('hint').textContent=c.hint+' ('+targetLetter+')';$('hint').hidden=false;const right=Array.from($('choices').querySelectorAll('button')).find(b=>b.textContent===r.letter);if(right)right.style.borderColor='#e5a51b';}speak(c.wrong);}}
+ }else{errors++;errorsThisRound++;button.classList.add('wrong');$('feedback').className='feedback try';$('feedback').textContent=c.wrong;if(errorsThisRound>=2){$('hint').textContent=c.hint+' ('+targetLetter+')';$('hint').hidden=false;const right=Array.from($('choices').querySelectorAll('button')).find(b=>b.textContent===targetLetter);if(right)right.style.borderColor='#e5a51b';}speak(c.wrong);}}
 function next(){if(!finishedRound)return;if(roundIndex+1<LEVELS[level-1].count){roundIndex++;renderRound();return;}const result=progress.completeLevel({level,score:Math.max(0,score-errors),maxScore:LEVELS[level-1].count});if(!result.ok){$('feedback').textContent='يرجى اختيار مستوى مفتوح.';return;}$('play').hidden=true;$('end').hidden=false;$('continueLevel').hidden=level>=5;$('endTitle').textContent=copy[dialect?'derja':'fusha'].end;$('endText').textContent='⭐ '+result.stars+' / 3 · '+(dialect?'يعطيك الصحّة!':'أحسنت!')+' '+(dialect?'جمّعت':'جمعت')+' '+score+' / '+LEVELS[level-1].count+' إجابات صحيحة.';}
 function startLevel(n){level=n;roundIndex=0;score=0;errors=0;errorsThisRound=0;finishedRound=false;const indices=LEVELS[level-1].indices;deck=shuffle(indices.map(i=>ROUNDS[i])).slice(0,LEVELS[level-1].count);$('play').hidden=false;$('end').hidden=true;renderHeader();renderRound();}
-$('listen').addEventListener('click',()=>speak(wordFor(currentRound())+'، '+currentRound().letter));
+$('listen').addEventListener('click',()=>{const r=currentRound();speak(wordFor(r)+'، '+letterFor(r,dialect));});
 $('next').addEventListener('click',next);
 $('replay').addEventListener('click',()=>startLevel(level));
 $('continueLevel').addEventListener('click',()=>{if(level<5)progress.selectLevel(level+1);});
