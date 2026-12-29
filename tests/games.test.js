@@ -232,7 +232,7 @@ const code=lettersGame.split('// LOGIC-START')[1].split('// LOGIC-END')[0];
 const words=new Function(code+';return WORDS;')();
 words.forEach((word,index)=>assert.equal(first(word[3]),word[4],'les-lettres mot '+index+' : '+word[3]));
 const mixedGame=fs.readFileSync(path.join(__dirname,'..','games','les-lettres-et-les-mots.html'),'utf8');
-const arrays=[...mixedGame.matchAll(/letterWords:(\\[\\[.*?\\]\\])/gs)];
+const arrays=[...mixedGame.matchAll(/letterWords:(\[\[.*?\]\])/gs)];
 assert.equal(arrays.length,2,'les listes française et arabe sont présentes');
 arrays.forEach((match,listIndex)=>{
  const entries=new Function('return '+match[1])();
