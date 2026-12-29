@@ -17,7 +17,88 @@ const progress=window.FunisProgress.init('lettres-mots',{totalLevels:1,mount:'.h
 function shuffle(a){return a.slice().sort(()=>Math.random()-.5)}
 let voiceRequestId=0, activeTtsController=null, activeTtsAudio=null;
 function stopCurrentVoice(){if(activeTtsController){activeTtsController.abort();activeTtsController=null;}if(activeTtsAudio){try{activeTtsAudio.pause();activeTtsAudio.currentTime=0;}catch(e){}activeTtsAudio=null;}if('speechSynthesis'in window)try{speechSynthesis.cancel()}catch(e){}}
-async function say(text){const requestId=++voiceRequestId;stopCurrentVoice();if(!sound)return;if(lang==='ar'){const controller=new AbortController();activeTtsController=controller;try{const response=await fetch('/api/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:String(text).slice(0,300)}),signal:controller.signal});if(requestId!==voiceRequestId)return;if(response.ok){const blob=await response.blob();if(requestId!==voiceRequestId)return;if(blob.size){const url=URL.createObjectURL(blob),audio=new Audio(url);activeTtsAudio=audio;try{await new Promise(resolve=>{audio.addEventListener('ended',()=>resolve(true),{once:true});audio.addEventListener('error',()=>resolve(false),{once:true});audio.play().catch(()=>resolve(false));});}finally{if(activeTtsAudio===audio)activeTtsAudio=null;URL.revokeObjectURL(url);}if(requestId===voiceRequestId)return;}}}catch(error){if(requestId!==voiceRequestId)return;}finally{if(activeTtsController===controller)activeTtsController=null;}if(requestId!==voiceRequestId)return;}try{if('speechSynthesis'in window){const voices=speechSynthesis.getVoices()||[],voice=voices.find(v=>v.lang.toLowerCase().replace('_','-').startsWith(lang==='ar'?'ar':'fr'));if(lang==='ar'&&!voice)throw new Error('no_arabic_voice');const utterance=new SpeechSynthesisUtterance(text);utterance.lang=lang==='ar'?(voice.lang||'ar'):'fr-FR';if(voice)utterance.voice=voice;utterance.rate=.88;speechSynthesis.speak(utterance);return;}}catch(error){}if(requestId===voiceRequestId){$('voiceNote').textContent=lang==='ar'?'تعذّر تشغيل الصوت العربي. جرّب تفعيل الصوت أو استخدام جهاز يدعم العربية.':'La lecture vocale est indisponible sur cet appareil.';$('voiceNote').hidden=false;}}
+function findArabicVoice(){
+ if(!('speechSynthesis'in window))return null;
+ let voices=[];try{voices=speechSynthesis.getVoices()||[]}catch(e){}
+ const arabic=voices.filter(v=>String(v.lang||'').toLowerCase().replace('_','-').startsWith('ar'));
+ const preferred=['ar-tn','ar-ma','ar-dz','ar-eg','ar-sa','ar'];
+ for(const code of preferred){const voice=arabic.find(v=>String(v.lang||'').toLowerCase().replace('_','-')===code);if(voice)return voice;}
+ return arabic[0]||null;
+}
+function waitForArabicVoice(timeoutMs=1800){
+ const ready=findArabicVoice();if(ready)return Promise.resolve(ready);
+ if(!('speechSynthesis'in window))return Promise.resolve(null);
+ return new Promise(resolve=>{
+  let settled=false,timer=null,handler=null,previous=null;
+  const finish=voice=>{if(settled)return;settled=true;if(timer)clearTimeout(timer);
+   try{if(speechSynthesis.removeEventListener&&handler)speechSynthesis.removeEventListener('voiceschanged',handler);
+    else if(handler&&speechSynthesis.onvoiceschanged===handler)speechSynthesis.onvoiceschanged=previous||null;}catch(e){}
+   resolve(voice||null);};
+  handler=()=>{const voice=findArabicVoice();if(voice)finish(voice);};
+  try{if(speechSynthesis.addEventListener)speechSynthesis.addEventListener('voiceschanged',handler);
+   else{previous=speechSynthesis.onvoiceschanged;speechSynthesis.onvoiceschanged=handler;}
+   speechSynthesis.getVoices();}catch(e){}
+  timer=setTimeout(()=>finish(findArabicVoice()),timeoutMs);
+ });
+}
+function speakNativeArabic(text,voice){
+ return new Promise(resolve=>{
+  if(!voice||!('speechSynthesis'in window)){resolve(false);return;}
+  let settled=false,timer=null;
+  const finish=ok=>{if(settled)return;settled=true;if(timer)clearTimeout(timer);resolve(ok);};
+  try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.voice=voice;u.lang=voice.lang||'ar';u.rate=.86;
+   u.onend=()=>finish(true);u.onerror=()=>finish(false);
+   timer=setTimeout(()=>{try{speechSynthesis.cancel()}catch(e){}finish(false)},15000);
+   speechSynthesis.speak(u);
+  }catch(e){finish(false);}
+ });
+}
+async function say(text){
+ const requestId=++voiceRequestId;stopCurrentVoice();if(!sound)return;
+ $('voiceNote').hidden=true;
+ if(lang==='ar'){
+  let insufficientBalance=false;
+  const controller=new AbortController();activeTtsController=controller;
+  const timeout=setTimeout(()=>controller.abort(),12000);
+  try{
+   const response=await fetch('/api/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:String(text).slice(0,300)}),signal:controller.signal});
+   if(requestId!==voiceRequestId)return;
+   insufficientBalance=response.status===402;
+   if(response.ok){
+    const blob=await response.blob();if(requestId!==voiceRequestId)return;
+    if(blob.size){
+     const url=URL.createObjectURL(blob),audio=new Audio(url);activeTtsAudio=audio;
+     let played=false;
+     try{played=await new Promise(resolve=>{
+      let timer=setTimeout(()=>resolve(false),15000);
+      const finish=value=>{clearTimeout(timer);resolve(value)};
+      audio.addEventListener('ended',()=>finish(true),{once:true});
+      audio.addEventListener('error',()=>finish(false),{once:true});
+      const result=audio.play();if(result&&typeof result.then==='function')result.catch(()=>finish(false));
+     });}finally{if(activeTtsAudio===audio)activeTtsAudio=null;URL.revokeObjectURL(url);}
+     if(requestId!==voiceRequestId)return;if(played)return;
+    }
+   }
+  }catch(error){if(requestId!==voiceRequestId)return;}
+  finally{clearTimeout(timeout);if(activeTtsController===controller)activeTtsController=null;}
+  if(requestId!==voiceRequestId)return;
+  const voice=await waitForArabicVoice();if(requestId!==voiceRequestId)return;
+  const played=await speakNativeArabic(text,voice);if(requestId!==voiceRequestId)return;
+  if(!played){$('voiceNote').textContent=insufficientBalance
+   ?'رصيد خدمة الصوت غير كافٍ. أضف رصيداً إلى Munsit أو ثبّت صوتاً عربياً على جهازك.'
+   :'لا توجد حالياً أصوات عربية متاحة على هذا الجهاز. ثبّت صوتاً عربياً من إعدادات الجهاز ثم أعد المحاولة.';
+   $('voiceNote').hidden=false;
+  }
+  return;
+ }
+ try{
+  if('speechSynthesis'in window){
+   const voices=speechSynthesis.getVoices()||[],voice=voices.find(v=>String(v.lang||'').toLowerCase().replace('_','-').startsWith('fr'));
+   const utterance=new SpeechSynthesisUtterance(text);utterance.lang=voice?.lang||'fr-FR';if(voice)utterance.voice=voice;utterance.rate=.9;speechSynthesis.speak(utterance);return;
+  }
+ }catch(error){}
+ $('voiceNote').textContent='La lecture vocale est indisponible sur cet appareil.';$('voiceNote').hidden=false;
+}
 function message(ok){$('feedback').textContent=ok?pick(t().correct):pick(t().wrong);if(ok)say($('feedback').textContent)}
 function setLang(){document.documentElement.lang=lang;document.documentElement.dir=lang==='ar'?'rtl':'ltr';$('title').textContent=t().title;$('subtitle').textContent=t().subtitle;$('homeLabel').textContent=t().home;$('sound').textContent=sound?t().sound:t().mute;$('sound').setAttribute('aria-pressed',sound);$('lang').textContent=lang==='fr'?'العربية':'Français';$('restart').textContent=t().again;$('next').textContent=t().next;render()}
 function begin(){score=0;round=0;matches=0;first=null;lock=false;$('feedback').textContent='';$('restart').hidden=true;$('next').hidden=true;render()}
@@ -30,6 +111,6 @@ function flip(i){if(lock||deck[i].found||deck[i].open)return;deck[i].open=true;r
 function renderEco(){const item=t().objects[round%t().objects.length];$('question').textContent=t().questionEco+' '+item;$('stats').textContent=t().stats+score+' · '+(round+1)+'/6';const labels=lang==='ar'?['إعادة التدوير ♻️','السماد 🌱','النفايات 🗑️']:['Recyclage ♻️','Compost 🌱','Déchets 🗑️'];const correct=([0,1,0,0,1,0])[round%6];buttons(labels.map((label,i)=>({label,i})),(it,i,b)=>{if(it.i===correct){score++;round++;message(true);if(round>=6)finish();else $('next').hidden=false;b.classList.add('correct')}else{b.classList.add('wrong');message(false)}})}
 function finish(){progress.completeLevel({level:1,score,maxScore:6});$('next').hidden=true;$('restart').hidden=false;$('question').textContent=t().finish;$('options').innerHTML='';$('options').hidden=true;$('memory').hidden=true;$('stats').textContent=t().stats+score;say(t().finish)}
 $('next').onclick=()=>{$('next').hidden=true;$('feedback').textContent='';if(KIND==='memory')return;render()};$('restart').onclick=begin;
-$('lang').onclick=()=>{lang=lang==='fr'?'ar':'fr';setLang()};$('sound').onclick=()=>{sound=!sound;setLang();if(!sound&&'speechSynthesis'in window)speechSynthesis.cancel()};
+$('lang').onclick=()=>{voiceRequestId++;stopCurrentVoice();lang=lang==='fr'?'ar':'fr';setLang()};$('sound').onclick=()=>{sound=!sound;if(!sound){voiceRequestId++;stopCurrentVoice();}setLang()};
 setLang();begin();
 </script></body></html>
