@@ -132,7 +132,7 @@ function speakNativeArabic(text,voice){
   try{
    speechSynthesis.cancel();
    const utterance=new SpeechSynthesisUtterance(text);
-   utterance.voice=voice;utterance.lang=voice.lang||'ar';utterance.rate=dialect?.82:.86;utterance.pitch=1;
+   utterance.voice=voice;utterance.lang=voice.lang||'ar';utterance.rate=dialect ? 0.82 : 0.86;utterance.pitch=1;
    utterance.onend=()=>finish(true);utterance.onerror=()=>finish(false);
    timer=setTimeout(()=>{try{speechSynthesis.cancel();}catch(e){}finish(false);},15000);
    speechSynthesis.speak(utterance);
@@ -195,8 +195,8 @@ $('listen').addEventListener('click',()=>speak(wordFor(currentRound())+'، '+cur
 $('next').addEventListener('click',next);
 $('replay').addEventListener('click',()=>startLevel(level));
 $('continueLevel').addEventListener('click',()=>{if(level<5)progress.selectLevel(level+1);});
-$('voiceToggle').addEventListener('click',()=>{voiceOn=!voiceOn;if(!voiceOn)stopVoice();renderHeader();});
-$('dialectToggle').addEventListener('click',()=>{dialect=!dialect;stopVoice();renderHeader();if(!$('play').hidden)renderRound();});
+$('voiceToggle').addEventListener('click',()=>{voiceOn=!voiceOn;if(!voiceOn){voiceRequest++;stopVoice();}renderHeader();});
+$('dialectToggle').addEventListener('click',()=>{dialect=!dialect;voiceRequest++;stopVoice();renderHeader();if(!$('play').hidden)renderRound();});
 progress=window.FunisProgress.init('jardin-lettres',{totalLevels:5,mount:'.hero'});
 window.addEventListener('funis:level-changed',e=>{if(e.detail&&e.detail.gameId==='jardin-lettres')startLevel(e.detail.level);});
 window.addEventListener('funis:all-levels-complete',e=>{if(e.detail&&e.detail.gameId==='jardin-lettres'){$('endTitle').textContent='🏆 '+copy[dialect?'derja':'fusha'].end;}});
