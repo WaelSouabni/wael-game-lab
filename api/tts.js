@@ -47,8 +47,11 @@ export default async function handler(req, res) {
     });
 
     if (!upstream.ok) {
-      // Do not leak provider responses, credentials, or request details to visitors.
+      // Keep the provider's billing failure actionable without exposing its response or credentials.
       console.error("Munsit TTS request failed with status", upstream.status);
+      if (upstream.status === 402) {
+        return res.status(402).json({ error: "tts_insufficient_balance" });
+      }
       return res.status(502).json({ error: "tts_provider_failed" });
     }
 
