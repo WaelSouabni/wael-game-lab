@@ -97,26 +97,37 @@ try{const l=localStorage.getItem('let-lang');if(l==='ar'||l==='fr')S.lang=l;}cat
 const t=()=>T[S.lang],pick=a=>a[Math.floor(Math.random()*a.length)];
 let VOICES=[];function loadVoices(){try{VOICES=speechSynthesis.getVoices()||[];}catch(e){}}
 if('speechSynthesis' in window){loadVoices();speechSynthesis.onvoiceschanged=loadVoices;}
-function voiceFor(l){return VOICES.find(v=>v.lang.toLowerCase().replace('_','-').startsWith(l));}
+function voiceFor(l){return VOICES.find(v=>String(v.lang||'').toLowerCase().replace('_','-').startsWith(l));}
+function waitForArabicVoice(timeoutMs=1800){
+ const ready=voiceFor('ar');if(ready)return Promise.resolve(ready);
+ if(!('speechSynthesis'in window))return Promise.resolve(null);
+ return new Promise(resolve=>{
+  let settled=false,timer=null,handler=null,previous=null;
+  const finish=voice=>{if(settled)return;settled=true;if(timer)clearTimeout(timer);
+   try{if(speechSynthesis.removeEventListener&&handler)speechSynthesis.removeEventListener('voiceschanged',handler);
+    else if(handler&&speechSynthesis.onvoiceschanged===handler)speechSynthesis.onvoiceschanged=previous||null;}catch(e){}
+   resolve(voice||null);};
+  handler=()=>{loadVoices();const voice=voiceFor('ar');if(voice)finish(voice);};
+  try{if(speechSynthesis.addEventListener)speechSynthesis.addEventListener('voiceschanged',handler);
+   else{previous=speechSynthesis.onvoiceschanged;speechSynthesis.onvoiceschanged=handler;}
+   loadVoices();}catch(e){}
+  timer=setTimeout(()=>finish(voiceFor('ar')),timeoutMs);
+ });
+}
 async function sayArabicNative(text){
-  if(!('speechSynthesis' in window))return false;
-  try{
-    loadVoices();
-    const voice=voiceFor('ar');
-    if(!voice)return false;
-    speechSynthesis.cancel();
-    return await new Promise(resolve=>{
-      const utterance=new SpeechSynthesisUtterance(text);
-      utterance.voice=voice;
-      utterance.lang=voice.lang||'ar';
-      utterance.rate=.88;
-      let finished=false;
-      const done=value=>{if(finished)return;finished=true;resolve(value);};
-      utterance.onend=()=>done(true);
-      utterance.onerror=()=>done(false);
-      speechSynthesis.speak(utterance);
-    });
-  }catch(error){return false;}
+ if(!('speechSynthesis'in window))return false;
+ try{
+  const voice=await waitForArabicVoice();if(!voice)return false;
+  speechSynthesis.cancel();
+  return await new Promise(resolve=>{
+   const utterance=new SpeechSynthesisUtterance(text);utterance.voice=voice;utterance.lang=voice.lang||'ar';utterance.rate=.86;
+   let finished=false,timer=null;
+   const done=value=>{if(finished)return;finished=true;if(timer)clearTimeout(timer);resolve(value);};
+   utterance.onend=()=>done(true);utterance.onerror=()=>done(false);
+   timer=setTimeout(()=>{try{speechSynthesis.cancel();}catch(e){}done(false);},15000);
+   speechSynthesis.speak(utterance);
+  });
+ }catch(error){return false;}
 }
 let voiceRequestId=0, activeTtsController=null, activeTtsAudio=null;
 function stopCurrentVoice(){
@@ -160,6 +171,7 @@ async function say(text,silentMsg){
       if(requestId!==voiceRequestId)return;
       if(e&&(e.name==='NotAllowedError'||/user gesture|not allowed|play\(\) failed/i.test(String(e.message||''))))note.textContent='اضغط على زر داخل اللعبة لسماع الصوت العربي. Appuie sur un bouton du jeu pour activer la voix arabe.';
       else if(e&&e.code==='tts_not_configured')note.textContent='الصوت العربي يحتاج إعداد الخدمة على الموقع. La clé du service vocal doit être configurée sur Vercel.';
+      else if(e&&e.code==='tts_insufficient_balance')note.textContent='رصيد خدمة الصوت غير كافٍ. أضف رصيداً إلى Munsit أو ثبّت صوتاً عربياً على جهازك.';
       else note.textContent='تعذّر تشغيل الصوت العربي. Vérifie la configuration du service vocal puis réessaie.';
       note.hidden=false;console.warn('Arabic online TTS failed:',e);
     }
@@ -190,8 +202,8 @@ function showEnd(){$('game').hidden=true;$('end').hidden=false;
 $('badges').innerHTML=[...S.badges].map(k=>{const b=t().badges[k];return `<li class="badge"><b>${b[0]}</b>${b[1]}<small>${b[2]}</small></li>`;}).join('');say(t().endT);}
 $('next').addEventListener('click',()=>startLevel(S.level+1));
 $('again').addEventListener('click',()=>{S.badges=new Set();S.done=0;S.deck=buildDeck();startLevel(1);});
-$('snd').addEventListener('click',()=>{S.sound=!S.sound;if(!S.sound&&'speechSynthesis' in window)speechSynthesis.cancel();applyLang();});
-$('lang').addEventListener('click',()=>{S.lang=S.lang==='fr'?'ar':'fr';try{localStorage.setItem('let-lang',S.lang);}catch(e){}applyLang();if(!$('end').hidden)showEnd();else{newRound();$('next').hidden=true;renderDots();render();say(S.r.word+'. '+t().hello);$('msg').textContent=t().hello;}});
+$('snd').addEventListener('click',()=>{S.sound=!S.sound;if(!S.sound){voiceRequestId++;stopCurrentVoice();}applyLang();});
+$('lang').addEventListener('click',()=>{voiceRequestId++;stopCurrentVoice();S.lang=S.lang==='fr'?'ar':'fr';try{localStorage.setItem('let-lang',S.lang);}catch(e){}applyLang();if(!$('end').hidden)showEnd();else{newRound();$('next').hidden=true;renderDots();render();say(S.r.word+'. '+t().hello);$('msg').textContent=t().hello;}});
 applyLang();startLevel(progress.getCurrentLevel());
 </script>
 </body>
