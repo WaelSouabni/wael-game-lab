@@ -16,6 +16,8 @@
   'use strict';
 
   const STORAGE_KEY = 'funislearn-progress-v1';
+  const ACTIVE_PROFILE_KEY = 'funislearn-active-profile-v1';
+  const DEFAULT_PROFILE_ID = 'default';
   const DEFAULT_LEVELS = 5;
   const GAME_IDS = new Set([
     'formes', 'suite', 'robot', 'ombre', 'compte', 'lettres', 'ordre',
@@ -40,22 +42,56 @@
     }
   };
 
-  function readStore() {
+  function normalizeProfileId(value) {
+    if (typeof value !== 'string') return DEFAULT_PROFILE_ID;
+    const id = value.trim();
+    return /^[a-zA-Z0-9_-]{1,80}$/.test(id) ? id : DEFAULT_PROFILE_ID;
+  }
+
+  function getActiveProfileId() {
     try {
-      const parsed = JSON.parse(window.localStorage.getItem(STORAGE_KEY) || '{}');
+      return normalizeProfileId(window.localStorage.getItem(ACTIVE_PROFILE_KEY));
+    } catch (_) {
+      return DEFAULT_PROFILE_ID;
+    }
+  }
+
+  function getStorageKey(profileId) {
+    const id = normalizeProfileId(profileId);
+    // Keep the legacy key for the default profile so existing progress is preserved.
+    return id === DEFAULT_PROFILE_ID ? STORAGE_KEY : STORAGE_KEY + ':' + id;
+  }
+
+  function readStore(profileId) {
+    try {
+      const parsed = JSON.parse(window.localStorage.getItem(getStorageKey(profileId)) || '{}');
       return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
     } catch (_) {
       return {};
     }
   }
 
-  function writeStore(store) {
+  function writeStore(store, profileId) {
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+      window.localStorage.setItem(getStorageKey(profileId), JSON.stringify(store));
       return true;
     } catch (_) {
       return false;
     }
+  }
+
+  function setActiveProfileId(profileId) {
+    const rawId = typeof profileId === 'string' ? profileId.trim() : '';
+    if (rawId && !/^[a-zA-Z0-9_-]{1,80}$/.test(rawId)) return false;
+    const id = rawId || DEFAULT_PROFILE_ID;
+    try {
+      if (id === DEFAULT_PROFILE_ID) window.localStorage.removeItem(ACTIVE_PROFILE_KEY);
+      else window.localStorage.setItem(ACTIVE_PROFILE_KEY, id);
+    } catch (_) {
+      return false;
+    }
+    window.dispatchEvent(new CustomEvent('funis:profile-changed', { detail: { profileId: id } }));
+    return true;
   }
 
   function clamp(value, min, max) {
@@ -71,8 +107,8 @@
     return 1;
   }
 
-  function getGameRecord(gameId, totalLevels) {
-    const store = readStore();
+  function getGameRecord(gameId, totalLevels, profileId) {
+    const store = readStore(profileId);
     const old = store[gameId] && typeof store[gameId] === 'object' ? store[gameId] : {};
     const completed = Array.isArray(old.completed)
       ? [...new Set(old.completed.map(n => Math.floor(Number(n))).filter(n => n >= 1 && n <= totalLevels))]
@@ -89,10 +125,10 @@
     };
   }
 
-  function saveGameRecord(gameId, record) {
-    const store = readStore();
+  function saveGameRecord(gameId, record, profileId) {
+    const store = readStore(profileId);
     store[gameId] = Object.assign({}, record, { updatedAt: new Date().toISOString() });
-    return writeStore(store);
+    return writeStore(store, profileId);
   }
 
   function getLanguage() {
@@ -106,7 +142,9 @@
     }
     const opts = options || {};
     const totalLevels = Math.floor(clamp(opts.totalLevels || DEFAULT_LEVELS, 1, 20));
-    const record = getGameRecord(gameId, totalLevels);
+    // Resolve once per game session: switching profile requires reopening the game.
+    const profileId = getActiveProfileId();
+    const record = getGameRecord(gameId, totalLevels, profileId);
     let currentLevel = record.unlocked;
     let host = null;
     let lastDialog = null;
@@ -220,7 +258,7 @@
       record.stars[level] = Math.max(record.stars[level] || 0, earnedStars);
       record.bestScore[level] = Math.max(Number(record.bestScore[level] || 0), Number.isFinite(score) ? score : 0);
       record.unlocked = Math.min(totalLevels, Math.max(record.unlocked, level + 1));
-      saveGameRecord(gameId, record);
+      saveGameRecord(gameId, record, profileId);
       currentLevel = level;
       render();
       if (data.celebrate !== false) celebrate(level, earnedStars);
@@ -247,7 +285,7 @@
       record.bestScore = {};
       record.unlocked = 1;
       currentLevel = 1;
-      saveGameRecord(gameId, record);
+      saveGameRecord(gameId, record, profileId);
       closeDialog();
       render();
     }
@@ -256,6 +294,7 @@
     window.addEventListener('languagechange', render);
     return {
       gameId,
+      profileId,
       totalLevels,
       getCurrentLevel: () => currentLevel,
       getProgress: () => JSON.parse(JSON.stringify(record)),
@@ -269,7 +308,9 @@
 
   window.FunisProgress = Object.freeze({
     init,
-    getAllProgress: readStore,
+    getAllProgress: (profileId) => readStore(profileId === undefined ? getActiveProfileId() : profileId),
+    getActiveProfileId,
+    setActiveProfileId,
     getGameIds: () => Array.from(GAME_IDS),
     storageKey: STORAGE_KEY
   });
