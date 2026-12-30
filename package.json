@@ -4,7 +4,7 @@
   "private": true,
   "description": "Mini-jeux éducatifs pour les enfants de 3 à 6 ans, en français et en arabe.",
   "scripts": {
-    "test": "node tests/games.test.js"
+    "test": "node tests/games.test.js && node tests/progress-profiles.test.js"
   },
   "license": "MIT"
 }
