@@ -204,3 +204,39 @@ games.forEach(([file,id,total])=>{
 });
 console.log(games.length+' jeux raccordés au moteur commun');
 }
+
+
+console.log('\\n== jardin-des-lettres : validation du vocabulaire arabe ==');{
+const fs=require('fs'),assert=require('assert');
+const h=fs.readFileSync(path.join(__dirname,'..','games','jardin-des-lettres.html'),'utf8');
+const code=h.split('// LOGIC-START')[1].split('// LOGIC-END')[0];
+const L=new Function(code+';return{ROUNDS,LEVELS,letterFor};')();
+const firstLetter=value=>Array.from(String(value).normalize('NFC').trim())[0];
+L.ROUNDS.forEach((round,index)=>{
+ assert.equal(firstLetter(round.fusha),round.letter,'mot arabe standard '+index+' : '+round.fusha);
+ assert.equal(firstLetter(round.derja),L.letterFor(round,true),'mot tunisien '+index+' : '+round.derja);
+});
+assert.equal(L.letterFor(L.ROUNDS.find(r=>r.emoji==='🚗'),true),'ك','كرهبة commence par ك');
+assert.equal(L.letterFor(L.ROUNDS.find(r=>r.emoji==='🏠'),true),'د','دار commence par د');
+assert.equal(L.letterFor(L.ROUNDS.find(r=>r.emoji==='🐟'),true),'ح','حوتة commence par ح');
+L.LEVELS.forEach(level=>level.indices.forEach(index=>assert.ok(L.ROUNDS[index], 'question '+index+' existe')));
+console.log('ok - les 31 mots commencent par la lettre proposée dans les deux modes');
+}
+
+
+console.log('\\n== autres jeux : validation des mots arabes ==');{
+const fs=require('fs'),assert=require('assert');
+const first=value=>Array.from(String(value).normalize('NFC').trim())[0];
+const lettersGame=fs.readFileSync(path.join(__dirname,'..','games','les-lettres.html'),'utf8');
+const code=lettersGame.split('// LOGIC-START')[1].split('// LOGIC-END')[0];
+const words=new Function(code+';return WORDS;')();
+words.forEach((word,index)=>assert.equal(first(word[3]),word[4],'les-lettres mot '+index+' : '+word[3]));
+const mixedGame=fs.readFileSync(path.join(__dirname,'..','games','les-lettres-et-les-mots.html'),'utf8');
+const arrays=[...mixedGame.matchAll(/letterWords:(\[\[.*?\]\])/gs)];
+assert.equal(arrays.length,2,'les listes française et arabe sont présentes');
+arrays.forEach((match,listIndex)=>{
+ const entries=new Function('return '+match[1])();
+ entries.forEach((entry,index)=>assert.equal(first(entry[1]),entry[2],'les-lettres-et-les-mots liste '+listIndex+' mot '+index));
+});
+console.log('ok - les 8 mots de « Les lettres » et les 12 entrées de « Lettres et mots » commencent par la bonne lettre');
+}
