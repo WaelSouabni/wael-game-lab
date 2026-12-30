@@ -82,4 +82,9 @@ test('le changement de profil émet un événement', () => {
   assert.strictEqual(event.detail.profileId, 'child-c');
 });
 
-console.log('5 tests de profils réussis');
+test('un identifiant invalide est refusé', () => {
+  assert.strictEqual(progress.setActiveProfileId('child A'), false);
+  assert.strictEqual(progress.getActiveProfileId(), 'child-c');
+});
+
+console.log('6 tests de profils réussis');
