@@ -81,7 +81,9 @@
   }
 
   function setActiveProfileId(profileId) {
-    const id = normalizeProfileId(profileId);
+    const rawId = typeof profileId === 'string' ? profileId.trim() : '';
+    if (rawId && !/^[a-zA-Z0-9_-]{1,80}$/.test(rawId)) return false;
+    const id = rawId || DEFAULT_PROFILE_ID;
     try {
       if (id === DEFAULT_PROFILE_ID) window.localStorage.removeItem(ACTIVE_PROFILE_KEY);
       else window.localStorage.setItem(ACTIVE_PROFILE_KEY, id);
